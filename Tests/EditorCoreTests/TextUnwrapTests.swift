@@ -199,6 +199,13 @@ struct TextUnwrapTests {
         #expect(TextUnwrap.unwrapIfWrapped(String(pasted)) == sentence)
     }
 
+    /// The drag began one cell further left, on the space after the bar.
+    @Test(arguments: ["  ▎ ", "▎ "])
+    func selectionStartingRightAfterTheFirstBar(_ indent: String) {
+        let pasted = wrap(sentence, width: 80, indent: indent).joined(separator: "\n").dropFirst(indent.count - 1)
+        #expect(TextUnwrap.unwrapIfWrapped(String(pasted)) == sentence)
+    }
+
     @Test func singleQuotedLine() {
         #expect(TextUnwrap.unwrapIfWrapped("  ▎ Hello") == "Hello")
     }

@@ -74,6 +74,18 @@ public enum TextUnwrap {
                 hasMargin = true
             }
 
+            // A selection that began after the first bar, or after the space
+            // next to it: its first line belongs to the quote below it.
+            var firstDepth = 0
+            if raw.count > 1, !raw[0].isEmpty, !startsWithMarker {
+                let indent = raw[0].prefix(while: { Self.isSpace($0) }).count
+                let nextIndent = raw[1].prefix(while: { Self.isSpace($0) }).count
+                if indent == 0 || (indent == 1 && nextIndent != 1) {
+                    firstDepth = Self.strippingBars(raw[1]).depth
+                    if firstDepth > 0 { raw[0] = raw[0].dropFirst(indent) }
+                }
+            }
+
             // The common margin: the same whitespace on every non-empty line.
             // A first line without any is a selection that began after it.
             let measured = raw.enumerated().filter { !$0.element.isEmpty && !($0.offset == 0 && !Self.isSpace($0.element.first)) }
@@ -82,13 +94,6 @@ public enum TextUnwrap {
                 margin = margin.commonPrefix(with: line.prefix(while: { Self.isSpace($0) }))[...]
             }
             if !margin.isEmpty { hasMargin = true }
-
-            // A selection that began after the first bar: its first line
-            // belongs to the quote below it.
-            var firstDepth = 0
-            if raw.count > 1, let first = raw[0].first, !Self.isSpace(first), !startsWithMarker {
-                firstDepth = Self.strippingBars(raw[1]).depth
-            }
 
             var inFence = false
             var fenceDepth = 0
