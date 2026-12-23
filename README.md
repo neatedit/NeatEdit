@@ -40,6 +40,8 @@ The Mac App Store build is sandboxed and signed with the GTD team (`com.gtd.Neat
 ./scripts/app-store.sh export # same, but only writes build/export/NeatEdit.pkg
 ```
 
+Before submitting the next version (after 1.0.5): in App Store Connect → App Information → Age Ratings answer **No** to Apple's new questions (added November 2026) that are still blank — **Shared Location** (step 1) and **Dating and Relationships** (step 2). The questionnaire is editable only while a version is in Prepare for Submission. App Compliance (China mainland Security Assessment and AIGC) is already set to No (2026-11-23).
+
 For direct download, outside the App Store:
 
 ```sh
