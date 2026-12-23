@@ -3,7 +3,8 @@ import Foundation
 /// Undoes the hard wrapping a terminal UI adds when it prints prose (Claude
 /// Code and the like): real line breaks at the window width plus a common
 /// left margin. Paragraphs, list items, quotes, headings, tables, box
-/// drawings and fenced code keep their own lines.
+/// drawings and fenced code keep their own lines. The "▎" bars Claude Code
+/// draws beside quoted text (a drafted letter, say) are removed.
 public enum TextUnwrap {
     /// Pastes bigger than this (UTF-8 bytes) are never unwrapped automatically.
     public static let maxAutoLength = 256 * 1024
@@ -12,16 +13,19 @@ public enum TextUnwrap {
     /// An automatic wrap point must reach this close to the window width.
     static let nearWidth = 20
 
-    /// The unwrapped text when `text` clearly looks hard-wrapped, else nil.
+    /// The unwrapped text when `text` clearly looks hard-wrapped or has quote
+    /// bars, else nil.
     /// Used on paste, so it errs on the side of leaving text alone.
     public static func unwrapIfWrapped(_ text: String) -> String? {
         guard text.utf8.count <= maxAutoLength else { return nil }
         let block = Block(text)
-        guard block.lines.count >= 2, block.width >= minWidth, !block.looksLikeCodeOrData else { return nil }
+        // Nobody types quote bars, so they go even when no line was wrapped.
+        let unjoined = block.hasBars ? block.render(joining: []) : nil
+        guard block.lines.count >= 2, block.width >= minWidth, !block.looksLikeCodeOrData else { return unjoined }
         // Evidence: breaks where the next word could not have fit.
         let points = block.wrapPoints(nearWidthOnly: true, requireFit: true)
-        // One wrap is enough when the block has a terminal-style margin.
-        guard points.count >= 2 || (points.count == 1 && block.hasMargin) else { return nil }
+        // One wrap is enough when the block has a terminal-style margin or bars.
+        guard points.count >= 2 || (points.count == 1 && (block.hasMargin || block.hasBars)) else { return unjoined }
         // Hand-wrapped prose has a ragged edge, so once the block is known to
         // be wrapped every near-width break inside a paragraph is joined.
         let result = block.render(joining: block.wrapPoints(nearWidthOnly: true, requireFit: false))
@@ -35,14 +39,16 @@ public enum TextUnwrap {
     }
 
     private struct Line {
-        /// Margin removed; trailing whitespace trimmed unless frozen.
+        /// Margin and quote bars removed; trailing whitespace trimmed unless frozen.
         var text: Substring
         /// Fenced code or box drawing: kept exactly, never joined.
         var frozen = false
-        /// Leading whitespace and quote markers ("  ▎ ").
+        /// How many quote bars were removed.
+        var quoteDepth = 0
+        /// Leading whitespace and quote markers ("  > ").
         var prefix: Substring = ""
         var content: Substring = ""
-        /// Width of the whole line in terminal columns.
+        /// Width of the whole line, bars included, in terminal columns.
         var width = 0
         /// Width of a list marker at the start of `content` ("- ", "12. "), or nil.
         var listMarker: Int?
@@ -53,6 +59,7 @@ public enum TextUnwrap {
         let separator: String
         var lines: [Line] = []
         var hasMargin = false
+        var hasBars = false
         /// The longest line: the best guess at the terminal width.
         var width = 0
 
@@ -61,9 +68,22 @@ public enum TextUnwrap {
             var raw = text.components(separatedBy: separator).map { Substring($0) }
 
             // Claude Code starts an answer with "⏺ " in the margin.
-            if let first = raw.first, first.hasPrefix("⏺ ") || first.hasPrefix("● ") {
-                raw[0] = first.dropFirst(2)
+            let startsWithMarker = raw[0].hasPrefix("⏺ ") || raw[0].hasPrefix("● ")
+            if startsWithMarker {
+                raw[0] = raw[0].dropFirst(2)
                 hasMargin = true
+            }
+
+            // A selection that began after the first bar, or after the space
+            // next to it: its first line belongs to the quote below it.
+            var firstDepth = 0
+            if raw.count > 1, !raw[0].isEmpty, !startsWithMarker {
+                let indent = raw[0].prefix(while: { Self.isSpace($0) }).count
+                let nextIndent = raw[1].prefix(while: { Self.isSpace($0) }).count
+                if indent == 0 || (indent == 1 && nextIndent != 1) {
+                    firstDepth = Self.strippingBars(raw[1]).depth
+                    if firstDepth > 0 { raw[0] = raw[0].dropFirst(indent) }
+                }
             }
 
             // The common margin: the same whitespace on every non-empty line.
@@ -76,19 +96,33 @@ public enum TextUnwrap {
             if !margin.isEmpty { hasMargin = true }
 
             var inFence = false
-            for line in raw {
+            var fenceDepth = 0
+            for (i, line) in raw.enumerated() {
                 var text = line.hasPrefix(margin) ? line.dropFirst(margin.count) : line
+                let barred = text
+                let (stripped, bars) = Self.strippingBars(text)
+                var depth = i == 0 && bars == 0 ? firstDepth : bars
+                if inFence, fenceDepth == 0 {
+                    depth = 0  // code outside a quote: a bar is part of it
+                } else {
+                    if depth != fenceDepth { inFence = false }  // the quote ended
+                    if bars > 0 { hasBars = true }
+                    text = stripped
+                }
                 let isFence = text.drop(while: { $0 == " " }).hasPrefix("```")
                 let frozen = inFence || isFence || text.unicodeScalars.contains { (0x2500...0x257F).contains($0.value) }
-                if isFence { inFence.toggle() }
+                if isFence {
+                    inFence.toggle()
+                    fenceDepth = depth
+                }
                 if !frozen {
                     while let last = text.last, Self.isSpace(last) { text = text.dropLast() }
                 }
-                var parsed = Line(text: text, frozen: frozen)
+                var parsed = Line(text: text, frozen: frozen, quoteDepth: depth)
                 let prefix = text.prefix(while: { Self.isSpace($0) || $0 == "▎" || $0 == ">" })
                 parsed.prefix = prefix
                 parsed.content = text.dropFirst(prefix.count)
-                parsed.width = Self.columns(text)
+                parsed.width = Self.columns(text) + Self.columns(barred.dropLast(stripped.count))
                 parsed.listMarker = Self.listMarker(parsed.content)
                 parsed.startsBlock = parsed.listMarker != nil || Self.startsBlock(parsed.content)
                 lines.append(parsed)
@@ -139,7 +173,7 @@ public enum TextUnwrap {
                 guard i + 1 < lines.count else { break }
                 let next = lines[i + 1]
                 guard !line.frozen, !next.frozen, !line.content.isEmpty, !next.content.isEmpty, !next.startsBlock else { continue }
-                guard Self.quoteMarks(next.prefix) == Self.quoteMarks(line.prefix), continuation.contains(next.prefix.count) else { continue }
+                guard next.quoteDepth == line.quoteDepth, Self.quoteMarks(next.prefix) == Self.quoteMarks(line.prefix), continuation.contains(next.prefix.count) else { continue }
                 if nearWidthOnly, line.width < width - nearWidth { continue }
                 let firstWord = next.content.prefix(while: { $0 != " " })
                 if !requireFit || line.width + 1 + Self.columns(firstWord) > width { points.insert(i) }
@@ -168,6 +202,22 @@ public enum TextUnwrap {
         // MARK: Character classes
 
         static func isSpace(_ c: Character?) -> Bool { c == " " || c == "\t" }
+
+        /// Removes the quote bars a line starts with ("  ▎ "), each with the
+        /// one space after it. A bar right before other text is not a quote.
+        static func strippingBars(_ line: Substring) -> (text: Substring, depth: Int) {
+            var text = line
+            var depth = 0
+            while true {
+                let bar = text.drop(while: { isSpace($0) })
+                guard bar.first == "▎" else { break }
+                let rest = bar.dropFirst()
+                guard rest.isEmpty || rest.first == " " else { break }
+                text = rest.dropFirst()
+                depth += 1
+            }
+            return (text, depth)
+        }
 
         static func quoteMarks(_ prefix: Substring) -> String { String(prefix.filter { $0 == "▎" || $0 == ">" }) }
 

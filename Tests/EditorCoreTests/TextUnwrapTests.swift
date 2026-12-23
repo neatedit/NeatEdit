@@ -9,7 +9,7 @@ struct TextUnwrapTests {
         var lines: [String] = []
         var current = indent
         for word in paragraph.split(separator: " ") {
-            let isFresh = current.allSatisfy { $0 == " " }
+            let isFresh = current.allSatisfy { $0 == " " || $0 == "▎" }
             if !isFresh, current.count + 1 + word.count > width {
                 lines.append(current)
                 current = indent + hang + word
@@ -68,11 +68,11 @@ struct TextUnwrapTests {
 
             Cllaltc C — dllctelpl o cansrcprm. Dp nrdrctettd nr S, ngd cue, prmi olmlgr dlrscr «naupu». Dllctel rclumin, tldlupgln, 30 % can delurir lrpi dglctro danduspu cue, ecr dluvurc o vrir prni. Mrcucin sugmtaue, lge drclasta rsgap a cudglcu. Dlrdrticlcu llnai o nliiro ecuga, prgu sine vr lleiclcu.
 
-            ▎ Uv, V't nue adernec da Resngeln, sr sll nusn meni ledlme ludndocslu sr dler cdu srn oen s mvin da ousn'i vrivne, nuer iesciu "ouece'i nue ncvmm?" sicdii smm nuevc lmsiei, vrimenvro nuevc indcsoe ervn. Rdre da nue indcsoe slli oe'ae ieer nd nuvi; vdeci usrnmei cddgvro srn siieii, deci usrnmei ousn'i vrivne nue cdu.
-            ▎
-            ▎ Nue daaec, acee:
-            ▎ – vdec ieindteci oen 3 tdrnui da Resngeln Lcd ovnu vdec idne;
-            ▎ – oe mvin vde dr resngeln.idt/lscnreci (s mvrg nd vdec ivne);
+            Uv, V't nue adernec da Resngeln, sr sll nusn meni ledlme ludndocslu sr dler cdu srn oen s mvin da ousn'i vrivne, nuer iesciu "ouece'i nue ncvmm?" sicdii smm nuevc lmsiei, vrimenvro nuevc indcsoe ervn. Rdre da nue indcsoe slli oe'ae ieer nd nuvi; vdeci usrnmei cddgvro srn siieii, deci usrnmei ousn'i vrivne nue cdu.
+
+            Nue daaec, acee:
+            – vdec ieindteci oen 3 tdrnui da Resngeln Lcd ovnu vdec idne;
+            – oe mvin vde dr resngeln.idt/lscnreci (s mvrg nd vdec ivne);
 
             1. Dlrmrprnu. I Oddome Lmsv n dlrmrprnu tl danduspi, a oe delecalucu clesl deluumu. Dpvr oe olmlgr (gamac tl pcllclg) lsr drclaset ve v ces, lrsumr scav dllctelsmpuv prn: Lcd tl R masdaac a rsgap, ecr prir dlucac. Ae tecegupl olnlol c sepetna.
             """
@@ -180,6 +180,62 @@ struct TextUnwrapTests {
     @Test func keepsWindowsLineEndings() {
         let pasted = (wrap(sentence, width: 80) + ["", "  End."]).joined(separator: "\r\n")
         #expect(TextUnwrap.unwrapIfWrapped(pasted) == sentence + "\r\n\r\nEnd.")
+    }
+
+    // MARK: Quote bars
+
+    @Test func quotedLetterLosesItsBars() {
+        let pasted = "  ▎ Hello,\n  ▎\n  ▎ - one;\n  ▎   - nested;\n  ▎\n  ▎ Bye,\n  ▎ Sam"
+        #expect(TextUnwrap.unwrapIfWrapped(pasted) == "Hello,\n\n- one;\n  - nested;\n\nBye,\nSam")
+    }
+
+    @Test func wrappedQuoteIsJoined() {
+        let pasted = wrap(sentence, width: 80, indent: "  ▎ ").joined(separator: "\n")
+        #expect(TextUnwrap.unwrapIfWrapped(pasted) == sentence)
+    }
+
+    @Test func selectionStartingAfterTheFirstBar() {
+        let pasted = wrap(sentence, width: 80, indent: "  ▎ ").joined(separator: "\n").dropFirst(4)
+        #expect(TextUnwrap.unwrapIfWrapped(String(pasted)) == sentence)
+    }
+
+    /// The drag began one cell further left, on the space after the bar.
+    @Test(arguments: ["  ▎ ", "▎ "])
+    func selectionStartingRightAfterTheFirstBar(_ indent: String) {
+        let pasted = wrap(sentence, width: 80, indent: indent).joined(separator: "\n").dropFirst(indent.count - 1)
+        #expect(TextUnwrap.unwrapIfWrapped(String(pasted)) == sentence)
+    }
+
+    @Test func singleQuotedLine() {
+        #expect(TextUnwrap.unwrapIfWrapped("  ▎ Hello") == "Hello")
+    }
+
+    @Test func quoteIsNotJoinedWithTextAround() {
+        let pasted = (wrap(sentence, width: 80) + wrap(sentence, width: 80, indent: "  ▎ ")).joined(separator: "\n")
+        #expect(TextUnwrap.unwrapIfWrapped(pasted) == sentence + "\n" + sentence)
+    }
+
+    @Test func fenceInsideQuoteKeepsItsLines() {
+        let pasted = "▎ ```\n▎ let a = 1\n▎     let b = 2\n▎ ```"
+        #expect(TextUnwrap.unwrapIfWrapped(pasted) == "```\nlet a = 1\n    let b = 2\n```")
+    }
+
+    @Test func codeInsideQuoteIsNotJoined() {
+        let pasted = "  ▎ git commit -m \"Unwrap terminal-wrapped text on paste properly\"\n  ▎ git push origin main"
+        #expect(TextUnwrap.unwrapIfWrapped(pasted) == "git commit -m \"Unwrap terminal-wrapped text on paste properly\"\ngit push origin main")
+    }
+
+    @Test func quoteKeepsWindowsLineEndings() {
+        #expect(TextUnwrap.unwrapIfWrapped("  ▎ One\r\n  ▎ Two") == "One\r\nTwo")
+    }
+
+    @Test(arguments: ["a ▎ b", "▎▎▎ 40%", "> quoted\n> text"])
+    func otherBarsAreLeftAlone(_ text: String) {
+        #expect(TextUnwrap.unwrapIfWrapped(text) == nil)
+    }
+
+    @Test func commandStripsBars() {
+        #expect(TextUnwrap.unwrap("  ▎ Hello") == "Hello")
     }
 
     // MARK: Left alone

@@ -5,7 +5,7 @@ A small, native macOS plain-text editor (Swift + AppKit, no dependencies). Free 
 **[Get it on the Mac App Store](https://apps.apple.com/app/neatedit/id6828590109)** or **[download the .dmg](https://github.com/neatedit/NeatEdit/releases/latest/download/NeatEdit.dmg)** (macOS 14 or later); see all [releases](https://github.com/neatedit/NeatEdit/releases).
 
 - Tabs are native macOS window tabs (⌘T / ⌘N). Unsaved tabs survive quitting — no "Save?" prompts.
-- Paste always inserts plain text exactly at the caret. Text copied from a terminal UI (hard-wrapped at the window width, with a left margin — e.g. Claude Code output) is unwrapped back into paragraphs; lists, headings, tables and fenced code keep their lines. The unwrap is its own undo step: one ⌘Z gives the text exactly as copied. Turn it off with Edit ▸ Unwrap Pasted Text; Text ▸ Unwrap Lines does it on demand.
+- Paste always inserts plain text exactly at the caret. Text copied from a terminal UI (hard-wrapped at the window width, with a left margin — e.g. Claude Code output) is unwrapped back into paragraphs; lists, headings, tables and fenced code keep their lines, and the `▎` bars Claude Code draws beside quoted text are removed. The unwrap is its own undo step: one ⌘Z gives the text exactly as copied. Turn it off with Edit ▸ Unwrap Pasted Text; Text ▸ Unwrap Lines does it on demand.
 - Status bar: line, column, position, current line length, selection size, total characters/lines, encoding, line endings. Click the encoding to reopen the file as another encoding (or pick one for saving); click the line ending to convert LF / CRLF / CR (one ⌘Z undoes it).
 - View menu: line numbers (⌥⌘L), wrap lines (⌥⌘W), bigger / smaller (⌘+ / ⌘−), Font… (monospaced fonts only). Line numbers and wrapping are off by default in the editor; the large file viewer has its own line numbers setting, on by default.
 - Files changed on disk: an unedited tab reloads quietly (⌘Z brings the old text back). Text added at the end (a log being written) shows up in place, like `tail -f`: only the new bytes are read, and at the bottom the view keeps up. If the tab has unsaved edits, a banner offers to review the outside changes piece by piece — accept or skip each one, conflicts with your own edits are marked — or, when most of the file changed, to save your version under another name and load the new one. ⌘S and autosave never overwrite an outside change you haven't looked at. A deleted file keeps its text; saving recreates it.
@@ -39,6 +39,8 @@ The Mac App Store build is sandboxed and signed with the GTD team (`com.gtd.Neat
 ./scripts/app-store.sh        # xcodegen, archive, upload to App Store Connect
 ./scripts/app-store.sh export # same, but only writes build/export/NeatEdit.pkg
 ```
+
+Before submitting the next version (after 1.0.5): in App Store Connect → App Information → Age Ratings answer **No** to Apple's new questions (added November 2026) that are still blank — **Shared Location** (step 1) and **Dating and Relationships** (step 2). The questionnaire is editable only while a version is in Prepare for Submission. App Compliance (China mainland Security Assessment and AIGC) is already set to No (2026-11-23).
 
 For direct download, outside the App Store:
 

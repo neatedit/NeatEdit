@@ -61,6 +61,17 @@ final class PasteUnwrapTests: XCTestCase {
         _ = window
     }
 
+    func testQuotedPasteLosesItsBarsAndUndoRestoresThem() throws {
+        let (controller, window) = editor()
+        let quoted = "  ▎ Hello,\n  ▎\n  ▎ see you soon.\n  ▎ Sam"
+        _ = controller.textView.paste(from: pasteboard(quoted))
+        spin()
+        XCTAssertEqual(controller.textView.string, "Hello,\n\nsee you soon.\nSam")
+        try XCTUnwrap(controller.textView.undoManager).undo()
+        XCTAssertEqual(controller.textView.string, quoted)
+        _ = window
+    }
+
     func testStatusBarSaysWhatHappenedUntilTheNextChange() {
         let (controller, window) = editor()
         _ = controller.textView.paste(from: pasteboard(wrapped))
